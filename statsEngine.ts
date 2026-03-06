@@ -1,0 +1,241 @@
+import { App, TAbstractFile, TFile, TFolder, parseYaml } from "obsidian";
+import type { ExerciseLibraryService } from "./exerciseLibrary";
+import { SPECIFIC_TO_BROAD } from "./exerciseLibrary";
+import type { FitnessAnalyticsSettings } from "./settings";
+
+export const BROAD_GROUP_KEYS = ["peito", "costas", "pernas", "ombros", "braços", "core"] as const;
+export type BroadGroupKey = (typeof BROAD_GROUP_KEYS)[number];
+
+export interface ExerciseEntry {
+	name?: string;
+	muscle?: string;
+	sets?: number;
+	reps?: number;
+	weight?: number;
+}
+
+export interface WorkoutEntry {
+	filePath: string;
+	date: Date;
+	durationMin: number;
+	exercises: ExerciseEntry[];
+}
+
+export interface UnknownExerciseSummary {
+	name: string;
+	occurrences: number;
+}
+
+export interface AggregatedStats {
+	workouts: number;
+	totalDuration: number;
+	totalVolume: number;
+	totalSets: number;
+	muscleSets: Record<BroadGroupKey, number>;
+}
+
+export interface DashboardStats {
+	periodDays: 7 | 30;
+	current: AggregatedStats;
+	previous: AggregatedStats;
+	unknownExercises: UnknownExerciseSummary[];
+}
+
+function createEmptyMuscleSets(): Record<BroadGroupKey, number> {
+	return {
+		peito: 0,
+		costas: 0,
+		pernas: 0,
+		ombros: 0,
+		braços: 0,
+		core: 0,
+	};
+}
+
+function emptyStats(): AggregatedStats {
+	return {
+		workouts: 0,
+		totalDuration: 0,
+		totalVolume: 0,
+		totalSets: 0,
+		muscleSets: createEmptyMuscleSets(),
+	};
+}
+
+function normalizeText(value: string): string {
+	return value
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLowerCase()
+		.replace(/[^a-z0-9\s]/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function normalizeBroadGroup(group: string | undefined): BroadGroupKey | null {
+	if (!group) return null;
+	const raw = normalizeText(group);
+	const map: Record<string, BroadGroupKey> = {
+		peito: "peito",
+		costas: "costas",
+		pernas: "pernas",
+		ombros: "ombros",
+		bracos: "braços",
+		"braços": "braços",
+		core: "core",
+	};
+	return map[raw] ?? null;
+}
+
+function coerceNumber(value: unknown): number {
+	if (typeof value === "number" && Number.isFinite(value)) return value;
+	if (typeof value === "string") {
+		const parsed = Number(value);
+		return Number.isFinite(parsed) ? parsed : 0;
+	}
+	return 0;
+}
+
+function extractExercisesFromContent(content: string): ExerciseEntry[] {
+	const marker = /^exercises:\s*$/im;
+	const match = marker.exec(content);
+	if (!match || match.index === undefined) {
+		return [];
+	}
+
+	const exercisesYaml = content.slice(match.index);
+	try {
+		const parsed = parseYaml(exercisesYaml) as { exercises?: ExerciseEntry[] } | null;
+		if (parsed?.exercises && Array.isArray(parsed.exercises)) {
+			return parsed.exercises;
+		}
+	} catch {
+		// Ignora bloco malformado.
+	}
+	return [];
+}
+
+async function parseWorkoutFile(app: App, file: TFile): Promise<WorkoutEntry | null> {
+	const content = await app.vault.cachedRead(file);
+	const cache = app.metadataCache.getFileCache(file);
+	const dateValue = cache?.frontmatter?.date;
+	if (!dateValue) {
+		return null;
+	}
+
+	const date = new Date(String(dateValue));
+	if (Number.isNaN(date.getTime())) {
+		return null;
+	}
+
+	const durationMin = coerceNumber(cache?.frontmatter?.duration_min);
+	const exercises = extractExercisesFromContent(content);
+
+	return {
+		filePath: file.path,
+		date,
+		durationMin,
+		exercises,
+	};
+}
+
+function aggregatePeriod(
+	workouts: WorkoutEntry[],
+	rangeStart: Date,
+	rangeEnd: Date,
+	exerciseLibrary: ExerciseLibraryService,
+	unknownMap: Map<string, number>
+): AggregatedStats {
+	const stats = emptyStats();
+
+	for (const workout of workouts) {
+		if (workout.date < rangeStart || workout.date >= rangeEnd) continue;
+
+		stats.workouts += 1;
+		stats.totalDuration += workout.durationMin;
+
+		for (const exercise of workout.exercises) {
+			const sets = coerceNumber(exercise.sets);
+			const reps = coerceNumber(exercise.reps);
+			const weight = coerceNumber(exercise.weight);
+
+			stats.totalSets += sets;
+			stats.totalVolume += sets * reps * weight;
+
+			const exerciseName = exercise.name?.trim() ?? "";
+			const found = exerciseName ? exerciseLibrary.findMatch(exerciseName) : null;
+			let broad = normalizeBroadGroup(found?.broadGroup);
+
+			if (!broad && found?.primaryMuscle) {
+				broad = normalizeBroadGroup(SPECIFIC_TO_BROAD[found.primaryMuscle]);
+			}
+
+			if (!broad && exercise.muscle) {
+				broad = normalizeBroadGroup(exercise.muscle) ?? normalizeBroadGroup(SPECIFIC_TO_BROAD[exercise.muscle]);
+			}
+
+			if (broad) {
+				stats.muscleSets[broad] += sets;
+			} else if (exerciseName) {
+				unknownMap.set(exerciseName, (unknownMap.get(exerciseName) ?? 0) + 1);
+			}
+		}
+	}
+
+	return stats;
+}
+
+function startOfDay(date: Date): Date {
+	return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function collectMarkdownFiles(root: TFolder): TFile[] {
+	const files: TFile[] = [];
+	const stack: TAbstractFile[] = [...root.children];
+
+	while (stack.length > 0) {
+		const current = stack.pop();
+		if (!current) continue;
+
+		if (current instanceof TFile && current.extension === "md") {
+			files.push(current);
+		} else if (current instanceof TFolder) {
+			stack.push(...current.children);
+		}
+	}
+
+	return files;
+}
+
+export async function loadDashboardStats(
+	app: App,
+	settings: FitnessAnalyticsSettings,
+	exerciseLibrary: ExerciseLibraryService
+): Promise<DashboardStats> {
+	const folder = app.vault.getAbstractFileByPath(settings.workoutsFolder);
+	const files: TFile[] = folder instanceof TFolder ? collectMarkdownFiles(folder) : [];
+
+	const workouts = (await Promise.all(files.map((file) => parseWorkoutFile(app, file)))).filter(
+		(value): value is WorkoutEntry => value !== null
+	);
+
+	const today = startOfDay(new Date());
+	const currentStart = new Date(today);
+	currentStart.setDate(today.getDate() - settings.periodDays + 1);
+	const currentEnd = new Date(today);
+	currentEnd.setDate(today.getDate() + 1);
+
+	const previousEnd = new Date(currentStart);
+	const previousStart = new Date(currentStart);
+	previousStart.setDate(currentStart.getDate() - settings.periodDays);
+
+	const unknownMap = new Map<string, number>();
+	return {
+		periodDays: settings.periodDays,
+		current: aggregatePeriod(workouts, currentStart, currentEnd, exerciseLibrary, unknownMap),
+		previous: aggregatePeriod(workouts, previousStart, previousEnd, exerciseLibrary, unknownMap),
+		unknownExercises: [...unknownMap.entries()]
+			.map(([name, occurrences]) => ({ name, occurrences }))
+			.sort((a, b) => b.occurrences - a.occurrences),
+	};
+}
