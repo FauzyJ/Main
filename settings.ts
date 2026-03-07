@@ -12,6 +12,13 @@ export const DEFAULT_SETTINGS: FitnessAnalyticsSettings = {
 	periodDays: 7,
 };
 
+function toPtBrLabel(value: string): string {
+	return value
+		.split(" ")
+		.map((part) => (part ? part[0].toUpperCase() + part.slice(1) : part))
+		.join(" ");
+}
+
 export class FitnessAnalyticsSettingTab extends PluginSettingTab {
 	plugin: FitnessAnalyticsPlugin;
 
@@ -27,8 +34,8 @@ export class FitnessAnalyticsSettingTab extends PluginSettingTab {
 		containerEl.createEl("h2", { text: "Dashboard Fitness" });
 
 		new Setting(containerEl)
-			.setName("Pasta de treinos")
-			.setDesc("Pasta com notas markdown de treino.")
+			.setName("Pasta De Treinos")
+			.setDesc("Pasta Com Notas Markdown De Treino.")
 			.addText((text) =>
 				text
 					.setPlaceholder("Workouts")
@@ -41,12 +48,12 @@ export class FitnessAnalyticsSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Período do dashboard")
-			.setDesc("Janela usada para agregar estatísticas.")
+			.setName("Período Do Dashboard")
+			.setDesc("Janela Usada Para Agregar Estatísticas.")
 			.addDropdown((dropdown) =>
 				dropdown
-					.addOption("7", "Últimos 7 dias")
-					.addOption("30", "Últimos 30 dias")
+					.addOption("7", "Últimos 7 Dias")
+					.addOption("30", "Últimos 30 Dias")
 					.setValue(String(this.plugin.settings.periodDays))
 					.onChange(async (value) => {
 						const parsed = Number(value);
@@ -56,9 +63,9 @@ export class FitnessAnalyticsSettingTab extends PluginSettingTab {
 					})
 			);
 
-		containerEl.createEl("h3", { text: "Biblioteca de exercícios" });
+		containerEl.createEl("h3", { text: "Biblioteca De Exercícios" });
 		containerEl.createEl("p", {
-			text: "Edite, adicione ou remova exercícios para melhorar a classificação automática.",
+			text: "Edite, Adicione Ou Remova Exercícios Para Melhorar A Classificação Automática.",
 		});
 
 		const addContainer = containerEl.createDiv({ cls: "fitness-library-add" });
@@ -70,42 +77,42 @@ export class FitnessAnalyticsSettingTab extends PluginSettingTab {
 		let newCategory = "";
 		let newSecondary = "";
 
-		new Setting(addContainer).setName("Adicionar exercício").addText((text) =>
-			text.setPlaceholder("Nome do exercício").onChange((value) => {
+		new Setting(addContainer).setName("Adicionar Exercício").addText((text) =>
+			text.setPlaceholder("Nome Do Exercício").onChange((value) => {
 				newName = value;
 			})
 		);
-		new Setting(addContainer).setName("Aliases").addText((text) =>
-			text.setPlaceholder("alias1, alias2").onChange((value) => {
+		new Setting(addContainer).setName("Nomes Alternativos").addText((text) =>
+			text.setPlaceholder("Nome Alternativo 1, Nome Alternativo 2").onChange((value) => {
 				newAliases = value;
 			})
 		);
-		new Setting(addContainer).setName("Músculo primário").addDropdown((dropdown) => {
-			for (const muscle of SPECIFIC_MUSCLES) dropdown.addOption(muscle, muscle);
+		new Setting(addContainer).setName("Músculo Primário").addDropdown((dropdown) => {
+			for (const muscle of SPECIFIC_MUSCLES) dropdown.addOption(muscle, toPtBrLabel(muscle));
 			dropdown.setValue(newPrimaryMuscle).onChange((value) => (newPrimaryMuscle = value));
 		});
-		new Setting(addContainer).setName("Grupo muscular").addDropdown((dropdown) => {
-			for (const group of BROAD_GROUPS) dropdown.addOption(group, group);
+		new Setting(addContainer).setName("Grupo Muscular").addDropdown((dropdown) => {
+			for (const group of BROAD_GROUPS) dropdown.addOption(group, toPtBrLabel(group));
 			dropdown.setValue(newBroadGroup).onChange((value) => (newBroadGroup = value));
 		});
-		new Setting(addContainer).setName("Músculos secundários").addText((text) =>
-			text.setPlaceholder("músculo1, músculo2").onChange((value) => {
+		new Setting(addContainer).setName("Músculos Secundários").addText((text) =>
+			text.setPlaceholder("Músculo1, Músculo2").onChange((value) => {
 				newSecondary = value;
 			})
 		);
 		new Setting(addContainer).setName("Equipamento").addText((text) =>
-			text.setPlaceholder("máquina, barra, halter...").onChange((value) => {
+			text.setPlaceholder("Máquina, Barra, Halter...").onChange((value) => {
 				newEquipment = value;
 			})
 		);
 		new Setting(addContainer).setName("Categoria").addText((text) =>
-			text.setPlaceholder("isolado, composto...").onChange((value) => {
+			text.setPlaceholder("Isolado, Composto...").onChange((value) => {
 				newCategory = value;
 			})
 		);
 		new Setting(addContainer).addButton((button) =>
 			button
-				.setButtonText("Salvar novo exercício")
+				.setButtonText("Salvar Novo Exercício")
 				.setCta()
 				.onClick(async () => {
 					if (!newName.trim()) return;
@@ -142,17 +149,17 @@ export class FitnessAnalyticsSettingTab extends PluginSettingTab {
 			let editCategory = entry.category;
 
 			new Setting(box).setName("Nome").addText((text) => text.setValue(editName).onChange((value) => (editName = value)));
-			new Setting(box).setName("Aliases").addText((text) => text.setValue(editAliases).onChange((value) => (editAliases = value)));
-			new Setting(box).setName("Músculo primário").addDropdown((dropdown) => {
-				for (const muscle of SPECIFIC_MUSCLES) dropdown.addOption(muscle, muscle);
+			new Setting(box).setName("Nomes Alternativos").addText((text) => text.setValue(editAliases).onChange((value) => (editAliases = value)));
+			new Setting(box).setName("Músculo Primário").addDropdown((dropdown) => {
+				for (const muscle of SPECIFIC_MUSCLES) dropdown.addOption(muscle, toPtBrLabel(muscle));
 				dropdown.setValue(editPrimary).onChange((value) => (editPrimary = value));
 			});
-			new Setting(box).setName("Grupo muscular").addDropdown((dropdown) => {
-				for (const group of BROAD_GROUPS) dropdown.addOption(group, group);
+			new Setting(box).setName("Grupo Muscular").addDropdown((dropdown) => {
+				for (const group of BROAD_GROUPS) dropdown.addOption(group, toPtBrLabel(group));
 				dropdown.setValue(editBroad).onChange((value) => (editBroad = value));
 			});
 			new Setting(box)
-				.setName("Músculos secundários")
+				.setName("Músculos Secundários")
 				.addText((text) => text.setValue(editSecondary).onChange((value) => (editSecondary = value)));
 			new Setting(box).setName("Equipamento").addText((text) => text.setValue(editEquipment).onChange((value) => (editEquipment = value)));
 			new Setting(box).setName("Categoria").addText((text) => text.setValue(editCategory).onChange((value) => (editCategory = value)));

@@ -8,6 +8,20 @@ Chart.register(RadarController, RadialLinearScale, PointElement, LineElement, Fi
 
 export const DASHBOARD_VIEW_TYPE = "fitness-analytics-dashboard-view";
 
+function toPtBrLabel(value: string): string {
+	return value
+		.split(" ")
+		.map((part) => (part ? part[0].toUpperCase() + part.slice(1) : part))
+		.join(" ");
+}
+
+interface MetricCardData {
+	label: string;
+	current: number;
+	previous: number;
+	format?: (value: number) => string;
+}
+
 export class DashboardView extends ItemView {
 	plugin: FitnessAnalyticsPlugin;
 	chart: Chart | null = null;
@@ -42,29 +56,44 @@ export class DashboardView extends ItemView {
 		await this.renderDashboard();
 	}
 
-	private createStatCard(parent: HTMLElement, label: string, value: string, delta: number): void {
-		const card = parent.createDiv({ cls: "fitness-stat-card" });
-		card.createDiv({ cls: "fitness-stat-label", text: label });
-		card.createDiv({ cls: "fitness-stat-value", text: value });
-		const deltaEl = card.createDiv({ cls: "fitness-stat-delta" });
-		const sign = delta > 0 ? "+" : "";
-		deltaEl.setText(`${sign}${delta.toFixed(1)}% vs período anterior`);
-		deltaEl.toggleClass("is-positive", delta >= 0);
-		deltaEl.toggleClass("is-negative", delta < 0);
-	}
-
 	private percentDelta(current: number, previous: number): number {
 		if (previous === 0 && current === 0) return 0;
 		if (previous === 0) return 100;
 		return ((current - previous) / previous) * 100;
 	}
 
+	private buildComparisonText(current: number, previous: number, formatter: (value: number) => string): string {
+		const deltaAbsolute = current - previous;
+		const deltaPercent = this.percentDelta(current, previous);
+		const sign = deltaAbsolute > 0 ? "+" : "";
+		return `${sign}${formatter(deltaAbsolute)} (${sign}${deltaPercent.toFixed(1)}%) Vs Período Anterior`;
+	}
+
+	private createMetricCard(parent: HTMLElement, data: MetricCardData): void {
+		const card = parent.createDiv({ cls: "fitness-stat-card" });
+		const formatter = data.format ?? ((value) => Math.round(value).toString());
+		card.createDiv({ cls: "fitness-stat-label", text: data.label });
+		card.createDiv({ cls: "fitness-stat-value", text: formatter(data.current) });
+		const comparison = card.createDiv({ cls: "fitness-stat-delta" });
+		comparison.setText(this.buildComparisonText(data.current, data.previous, formatter));
+		comparison.toggleClass("is-positive", data.current >= data.previous);
+		comparison.toggleClass("is-negative", data.current < data.previous);
+	}
+
+	private computeRadarMax(values: number[]): number {
+		const highest = Math.max(...values, 0);
+		if (highest <= 0) return 10;
+		const raw = highest * 1.25;
+		const power = Math.pow(10, Math.floor(Math.log10(raw)));
+		return Math.ceil(raw / power) * power;
+	}
+
 	private async renderUnknownExerciseSection(parent: HTMLElement, unknownExercises: Array<{ name: string; occurrences: number }>): Promise<void> {
-		const section = parent.createDiv({ cls: "fitness-unknown-section" });
-		section.createEl("h3", { text: "Exercícios não classificados" });
+		const section = parent.createDiv({ cls: "fitness-section fitness-unknown-section" });
+		section.createEl("h3", { text: "Exercícios Não Classificados" });
 
 		if (unknownExercises.length === 0) {
-			section.createEl("p", { text: "Tudo classificado! Nenhum exercício pendente." });
+			section.createDiv({ cls: "fitness-empty-state", text: "Tudo Classificado! Nenhum Exercício Pendente." });
 			return;
 		}
 
@@ -77,33 +106,34 @@ export class DashboardView extends ItemView {
 			let aliasesRaw = "";
 
 			new Setting(row)
-				.setName("Músculo primário")
+				.setName("Músculo Primário")
 				.addDropdown((dropdown) => {
-					for (const muscle of SPECIFIC_MUSCLES) dropdown.addOption(muscle, muscle);
+					for (const muscle of SPECIFIC_MUSCLES) dropdown.addOption(muscle, toPtBrLabel(muscle));
 					dropdown.setValue(selectedMuscle).onChange((value) => {
 						selectedMuscle = value;
 					});
 				});
 
 			new Setting(row)
-				.setName("Grupo muscular")
+				.setName("Grupo Muscular")
 				.addDropdown((dropdown) => {
-					for (const group of BROAD_GROUPS) dropdown.addOption(group, group);
+					for (const group of BROAD_GROUPS) dropdown.addOption(group, toPtBrLabel(group));
 					dropdown.setValue(selectedGroup).onChange((value) => {
 						selectedGroup = value;
 					});
 				});
 
 			new Setting(row)
-				.setName("Aliases (separados por vírgula)")
+				.setName("Nomes Alternativos")
+				.setDesc("Separe por vírgula")
 				.addText((text) => {
-					text.setPlaceholder("ex: nome alternativo 1, nome alternativo 2").onChange((value) => {
+					text.setPlaceholder("Nome Alternativo 1, Nome Alternativo 2").onChange((value) => {
 						aliasesRaw = value;
 					});
 				});
 
 			new Setting(row).addButton((button) =>
-				button.setButtonText("Salvar mapeamento").setCta().onClick(async () => {
+				button.setButtonText("Salvar Mapeamento").setCta().onClick(async () => {
 					await this.plugin.upsertExerciseLibraryEntry({
 						name: unknown.name,
 						aliases: aliasesRaw
@@ -116,54 +146,66 @@ export class DashboardView extends ItemView {
 						equipment: "",
 						category: "",
 					});
-					new Notice(`"${unknown.name}" classificado com sucesso.`);
+					new Notice(`Exercício "${unknown.name}" Classificado Com Sucesso.`);
 					await this.renderDashboard();
 				})
 			);
 		}
 	}
 
+	private renderWarnings(parent: HTMLElement, warnings: Array<{ filePath: string; message: string }>): void {
+		if (warnings.length === 0) return;
+		const section = parent.createDiv({ cls: "fitness-section fitness-warning-section" });
+		section.createEl("h3", { text: "Avisos De Leitura" });
+		for (const warning of warnings.slice(0, 5)) {
+			section.createEl("p", {
+				text: `${warning.filePath}: ${warning.message}`,
+				cls: "fitness-warning-item",
+			});
+		}
+		new Notice("Alguns treinos não puderam ser lidos corretamente. Verifique a seção Avisos De Leitura.", 7000);
+	}
+
 	private async renderDashboard(): Promise<void> {
 		const { contentEl } = this;
 		contentEl.empty();
+		contentEl.addClass("fitness-dashboard-root");
 
-		contentEl.createEl("h2", { text: `Dashboard Fitness (${this.plugin.settings.periodDays} dias)` });
+		contentEl.createEl("h2", { text: `Dashboard Fitness (${this.plugin.settings.periodDays} Dias)` });
 
 		const stats = await loadDashboardStats(this.app, this.plugin.settings, this.plugin.exerciseLibrary);
 		if (stats.current.workouts === 0 && stats.previous.workouts === 0) {
-			new Notice("Nenhum treino encontrado para a pasta/período selecionado.");
+			new Notice("Nenhum Treino Encontrado Para A Pasta/Período Selecionado.");
 		}
 
 		const cardsContainer = contentEl.createDiv({ cls: "fitness-stat-grid" });
-		this.createStatCard(
-			cardsContainer,
-			"Treinos",
-			String(stats.current.workouts),
-			this.percentDelta(stats.current.workouts, stats.previous.workouts)
-		);
-		this.createStatCard(
-			cardsContainer,
-			"Duração total (min)",
-			String(stats.current.totalDuration),
-			this.percentDelta(stats.current.totalDuration, stats.previous.totalDuration)
-		);
-		this.createStatCard(
-			cardsContainer,
-			"Volume total",
-			Math.round(stats.current.totalVolume).toLocaleString(),
-			this.percentDelta(stats.current.totalVolume, stats.previous.totalVolume)
-		);
-		this.createStatCard(
-			cardsContainer,
-			"Séries",
-			String(stats.current.totalSets),
-			this.percentDelta(stats.current.totalSets, stats.previous.totalSets)
-		);
+		const metrics: MetricCardData[] = [
+			{ label: "Treinos", current: stats.current.workouts, previous: stats.previous.workouts },
+			{
+				label: "Tempo Acumulado",
+				current: stats.current.totalDuration,
+				previous: stats.previous.totalDuration,
+				format: (value) => `${Math.round(value)} Min`,
+			},
+			{
+				label: "Repetições Acumuladas",
+				current: stats.current.totalRepetitions,
+				previous: stats.previous.totalRepetitions,
+			},
+			{ label: "Séries", current: stats.current.totalSets, previous: stats.previous.totalSets },
+			{ label: "Exercícios", current: stats.current.totalExercises, previous: stats.previous.totalExercises },
+		];
 
-		const chartWrapper = contentEl.createDiv({ cls: "fitness-chart-wrapper" });
-		chartWrapper.style.height = "340px";
+		for (const metric of metrics) {
+			this.createMetricCard(cardsContainer, metric);
+		}
+
+		const chartSection = contentEl.createDiv({ cls: "fitness-section fitness-chart-section" });
+		chartSection.createEl("h3", { text: "Distribuição De Séries Por Grupo Muscular" });
+		const chartWrapper = chartSection.createDiv({ cls: "fitness-chart-wrapper" });
 		const canvas = chartWrapper.createEl("canvas");
 		const chartData = BROAD_GROUP_KEYS.map((muscle) => stats.current.muscleSets[muscle]);
+		const radarMax = this.computeRadarMax(chartData);
 
 		this.chart?.destroy();
 		this.chart = new Chart(canvas, {
@@ -172,23 +214,58 @@ export class DashboardView extends ItemView {
 				labels: BROAD_GROUP_KEYS.map((group) => group[0].toUpperCase() + group.slice(1)),
 				datasets: [
 					{
-						label: "Distribuição de séries por grupo muscular",
+						label: "Séries",
 						data: chartData,
-						backgroundColor: "rgba(75, 192, 192, 0.2)",
-						borderColor: "rgba(75, 192, 192, 1)",
-						borderWidth: 2,
+						backgroundColor: "rgba(120, 130, 255, 0.20)",
+						borderColor: "rgba(120, 130, 255, 1)",
+						borderWidth: 3,
 						pointRadius: 4,
+						pointHoverRadius: 6,
+						pointBackgroundColor: "rgba(120, 130, 255, 1)",
 					},
 				],
 			},
 			options: {
 				responsive: true,
 				maintainAspectRatio: false,
+				layout: {
+					padding: {
+						top: 20,
+						right: 24,
+						bottom: 20,
+						left: 24,
+					},
+				},
+				plugins: {
+					legend: {
+						display: true,
+						labels: {
+							boxWidth: 14,
+							padding: 14,
+						},
+					},
+				},
 				scales: {
 					r: {
 						beginAtZero: true,
+						max: radarMax,
+						angleLines: {
+							lineWidth: 1.5,
+						},
+						grid: {
+							lineWidth: 1.2,
+						},
+						pointLabels: {
+							font: {
+								size: 13,
+								weight: "600",
+							},
+							padding: 8,
+						},
 						ticks: {
 							precision: 0,
+							stepSize: Math.max(1, Math.ceil(radarMax / 6)),
+							backdropPadding: 3,
 						},
 					},
 				},
@@ -196,5 +273,6 @@ export class DashboardView extends ItemView {
 		});
 
 		await this.renderUnknownExerciseSection(contentEl, stats.unknownExercises);
+		this.renderWarnings(contentEl, stats.warnings);
 	}
 }

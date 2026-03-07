@@ -26,11 +26,17 @@ export interface UnknownExerciseSummary {
 	occurrences: number;
 }
 
+export interface ParseWarning {
+	filePath: string;
+	message: string;
+}
+
 export interface AggregatedStats {
 	workouts: number;
 	totalDuration: number;
-	totalVolume: number;
 	totalSets: number;
+	totalRepetitions: number;
+	totalExercises: number;
 	muscleSets: Record<BroadGroupKey, number>;
 }
 
@@ -39,6 +45,7 @@ export interface DashboardStats {
 	current: AggregatedStats;
 	previous: AggregatedStats;
 	unknownExercises: UnknownExerciseSummary[];
+	warnings: ParseWarning[];
 }
 
 function createEmptyMuscleSets(): Record<BroadGroupKey, number> {
@@ -56,8 +63,9 @@ function emptyStats(): AggregatedStats {
 	return {
 		workouts: 0,
 		totalDuration: 0,
-		totalVolume: 0,
 		totalSets: 0,
+		totalRepetitions: 0,
+		totalExercises: 0,
 		muscleSets: createEmptyMuscleSets(),
 	};
 }
@@ -96,47 +104,90 @@ function coerceNumber(value: unknown): number {
 	return 0;
 }
 
+function extractExercisesYamlBlock(content: string): string | null {
+	const withoutFrontmatter = content.replace(/^---[\s\S]*?---\s*/m, "");
+	const lines = withoutFrontmatter.split(/\r?\n/);
+	const startIndex = lines.findIndex((line) => /^exercises:\s*$/i.test(line.trim()));
+	if (startIndex < 0) return null;
+
+	const blockLines: string[] = ["exercises:"];
+	for (let i = startIndex + 1; i < lines.length; i += 1) {
+		const line = lines[i];
+		const isIndented = /^\s+/.test(line);
+		const isBlank = line.trim().length === 0;
+		const startsListItem = /^\s*-\s+/.test(line);
+		const startsTopLevel = /^\S.+:\s*/.test(line);
+
+		if ((isIndented || startsListItem || isBlank) && !startsTopLevel) {
+			blockLines.push(line);
+			continue;
+		}
+
+		if (startsTopLevel) {
+			break;
+		}
+
+		blockLines.push(line);
+	}
+
+	return blockLines.join("\n");
+}
+
 function extractExercisesFromContent(content: string): ExerciseEntry[] {
-	const marker = /^exercises:\s*$/im;
-	const match = marker.exec(content);
-	if (!match || match.index === undefined) {
+	const yamlBlock = extractExercisesYamlBlock(content);
+	if (!yamlBlock) {
 		return [];
 	}
 
-	const exercisesYaml = content.slice(match.index);
-	try {
-		const parsed = parseYaml(exercisesYaml) as { exercises?: ExerciseEntry[] } | null;
-		if (parsed?.exercises && Array.isArray(parsed.exercises)) {
-			return parsed.exercises;
-		}
-	} catch {
-		// Ignora bloco malformado.
+	const parsed = parseYaml(yamlBlock) as { exercises?: ExerciseEntry[] } | null;
+	if (parsed?.exercises && Array.isArray(parsed.exercises)) {
+		return parsed.exercises;
 	}
 	return [];
 }
 
-async function parseWorkoutFile(app: App, file: TFile): Promise<WorkoutEntry | null> {
+async function parseWorkoutFile(app: App, file: TFile): Promise<{ workout: WorkoutEntry | null; warning: ParseWarning | null }> {
 	const content = await app.vault.cachedRead(file);
 	const cache = app.metadataCache.getFileCache(file);
 	const dateValue = cache?.frontmatter?.date;
 	if (!dateValue) {
-		return null;
+		return { workout: null, warning: null };
 	}
 
 	const date = new Date(String(dateValue));
 	if (Number.isNaN(date.getTime())) {
-		return null;
+		return {
+			workout: null,
+			warning: { filePath: file.path, message: "Data Inválida No Frontmatter." },
+		};
 	}
 
 	const durationMin = coerceNumber(cache?.frontmatter?.duration_min);
-	const exercises = extractExercisesFromContent(content);
-
-	return {
-		filePath: file.path,
-		date,
-		durationMin,
-		exercises,
-	};
+	try {
+		const exercises = extractExercisesFromContent(content);
+		return {
+			workout: {
+				filePath: file.path,
+				date,
+				durationMin,
+				exercises,
+			},
+			warning: null,
+		};
+	} catch {
+		return {
+			workout: {
+				filePath: file.path,
+				date,
+				durationMin,
+				exercises: [],
+			},
+			warning: {
+				filePath: file.path,
+				message: "Não Foi Possível Ler O Bloco YAML De Exercícios. Verifique A Indentação Do Bloco Exercises.",
+			},
+		};
+	}
 }
 
 function aggregatePeriod(
@@ -157,10 +208,10 @@ function aggregatePeriod(
 		for (const exercise of workout.exercises) {
 			const sets = coerceNumber(exercise.sets);
 			const reps = coerceNumber(exercise.reps);
-			const weight = coerceNumber(exercise.weight);
 
 			stats.totalSets += sets;
-			stats.totalVolume += sets * reps * weight;
+			stats.totalRepetitions += sets * reps;
+			stats.totalExercises += 1;
 
 			const exerciseName = exercise.name?.trim() ?? "";
 			const found = exerciseName ? exerciseLibrary.findMatch(exerciseName) : null;
@@ -215,9 +266,13 @@ export async function loadDashboardStats(
 	const folder = app.vault.getAbstractFileByPath(settings.workoutsFolder);
 	const files: TFile[] = folder instanceof TFolder ? collectMarkdownFiles(folder) : [];
 
-	const workouts = (await Promise.all(files.map((file) => parseWorkoutFile(app, file)))).filter(
-		(value): value is WorkoutEntry => value !== null
-	);
+	const parseResults = await Promise.all(files.map((file) => parseWorkoutFile(app, file)));
+	const workouts = parseResults
+		.map((result) => result.workout)
+		.filter((value): value is WorkoutEntry => value !== null);
+	const warnings = parseResults
+		.map((result) => result.warning)
+		.filter((value): value is ParseWarning => value !== null);
 
 	const today = startOfDay(new Date());
 	const currentStart = new Date(today);
@@ -237,5 +292,6 @@ export async function loadDashboardStats(
 		unknownExercises: [...unknownMap.entries()]
 			.map(([name, occurrences]) => ({ name, occurrences }))
 			.sort((a, b) => b.occurrences - a.occurrences),
+		warnings,
 	};
 }

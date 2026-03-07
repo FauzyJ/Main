@@ -1,0 +1,114 @@
+.fitness-dashboard-root {
+	padding: 8px 2px 24px;
+}
+
+.fitness-dashboard-root h2 {
+	margin: 0 0 16px;
+	font-size: 1.4rem;
+	font-weight: 700;
+}
+
+.fitness-section {
+	margin-top: 18px;
+	padding: 14px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 12px;
+	background: var(--background-secondary-alt);
+}
+
+.fitness-section h3 {
+	margin: 0 0 10px;
+	font-size: 1.04rem;
+	font-weight: 650;
+}
+
+.fitness-stat-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+	gap: 12px;
+}
+
+.fitness-stat-card {
+	padding: 12px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 10px;
+	background: var(--background-primary-alt);
+}
+
+.fitness-stat-label {
+	font-size: 0.78rem;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	color: var(--text-muted);
+	margin-bottom: 6px;
+}
+
+.fitness-stat-value {
+	font-size: 1.22rem;
+	font-weight: 700;
+	line-height: 1.2;
+	margin-bottom: 6px;
+}
+
+.fitness-stat-delta {
+	font-size: 0.78rem;
+	font-weight: 600;
+}
+
+.fitness-stat-delta.is-positive {
+	color: var(--color-green);
+}
+
+.fitness-stat-delta.is-negative {
+	color: var(--color-red);
+}
+
+.fitness-chart-section {
+	padding-bottom: 20px;
+}
+
+.fitness-chart-wrapper {
+	height: 380px;
+	padding: 8px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 10px;
+	background: var(--background-primary);
+}
+
+.fitness-unknown-row {
+	padding: 10px;
+	margin-bottom: 10px;
+	border: 1px solid var(--background-modifier-border-hover);
+	border-radius: 10px;
+	background: var(--background-primary);
+}
+
+.fitness-unknown-title {
+	font-weight: 650;
+	margin-bottom: 8px;
+}
+
+.fitness-empty-state {
+	padding: 10px;
+	border-radius: 8px;
+	background: var(--background-primary);
+	color: var(--text-muted);
+}
+
+.fitness-warning-section {
+	border-color: var(--color-orange);
+}
+
+.fitness-warning-item {
+	margin: 6px 0;
+	font-size: 0.9rem;
+}
+
+.fitness-library-add,
+.fitness-library-item {
+	padding: 10px;
+	margin-top: 12px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 10px;
+	background: var(--background-secondary);
+}

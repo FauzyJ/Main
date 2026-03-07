@@ -1,4 +1,4 @@
-import { Notice, Plugin, WorkspaceLeaf } from "obsidian";
+import { Notice, Plugin, TAbstractFile, TFile, WorkspaceLeaf, debounce } from "obsidian";
 import { DASHBOARD_VIEW_TYPE, DashboardView } from "./dashboardView";
 import { ExerciseLibraryEntry, ExerciseLibraryService } from "./exerciseLibrary";
 import { DEFAULT_SETTINGS, FitnessAnalyticsSettingTab, FitnessAnalyticsSettings } from "./settings";
@@ -14,19 +14,47 @@ export default class FitnessAnalyticsPlugin extends Plugin {
 
 		this.registerView(DASHBOARD_VIEW_TYPE, (leaf) => new DashboardView(leaf, this));
 
-		this.addRibbonIcon("activity", "Abrir dashboard fitness", async () => {
+		this.addRibbonIcon("activity", "Abrir Dashboard Fitness", async () => {
 			await this.activateView();
 		});
 
 		this.addCommand({
 			id: "open-fitness-dashboard",
-			name: "Abrir dashboard fitness",
+			name: "Abrir Dashboard Fitness",
 			callback: async () => {
 				await this.activateView();
 			},
 		});
 
 		this.addSettingTab(new FitnessAnalyticsSettingTab(this.app, this));
+
+		const refreshDebounced = debounce(async () => {
+			await this.refreshAllDashboards();
+		}, 600, true);
+
+		const shouldTrackFile = (file: TAbstractFile): boolean =>
+			file instanceof TFile && file.extension === "md" && file.path.startsWith(`${this.settings.workoutsFolder}/`);
+
+		this.registerEvent(
+			this.app.vault.on("create", (file) => {
+				if (shouldTrackFile(file)) refreshDebounced();
+			})
+		);
+		this.registerEvent(
+			this.app.vault.on("modify", (file) => {
+				if (shouldTrackFile(file)) refreshDebounced();
+			})
+		);
+		this.registerEvent(
+			this.app.vault.on("delete", (file) => {
+				if (shouldTrackFile(file)) refreshDebounced();
+			})
+		);
+		this.registerEvent(
+			this.app.vault.on("rename", (file) => {
+				if (shouldTrackFile(file)) refreshDebounced();
+			})
+		);
 	}
 
 	onunload(): void {
@@ -64,13 +92,13 @@ export default class FitnessAnalyticsPlugin extends Plugin {
 
 	async upsertExerciseLibraryEntry(entry: ExerciseLibraryEntry): Promise<void> {
 		await this.exerciseLibrary.upsert(entry);
-		new Notice(`Exercício "${entry.name}" salvo na biblioteca.`);
+		new Notice(`Exercício "${entry.name}" Salvo Na Biblioteca.`);
 		await this.refreshAllDashboards();
 	}
 
 	async deleteExerciseLibraryEntry(name: string): Promise<void> {
 		await this.exerciseLibrary.deleteByName(name);
-		new Notice(`Exercício "${name}" removido da biblioteca.`);
+		new Notice(`Exercício "${name}" Removido Da Biblioteca.`);
 		await this.refreshAllDashboards();
 	}
 
