@@ -34,8 +34,8 @@ export class FitnessAnalyticsSettingTab extends PluginSettingTab {
 		containerEl.createEl("h2", { text: "Dashboard Fitness" });
 
 		new Setting(containerEl)
-			.setName("Pasta De Treinos")
-			.setDesc("Pasta Com Notas Markdown De Treino.")
+			.setName("Pasta de Treinos")
+			.setDesc("Pasta com notas Markdown de treino.")
 			.addText((text) =>
 				text
 					.setPlaceholder("Workouts")
@@ -48,8 +48,8 @@ export class FitnessAnalyticsSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Período Do Dashboard")
-			.setDesc("Janela Usada Para Agregar Estatísticas.")
+			.setName("Período do Dashboard")
+			.setDesc("Janela usada para agregar estatísticas.")
 			.addDropdown((dropdown) =>
 				dropdown
 					.addOption("7", "Últimos 7 Dias")
@@ -63,9 +63,9 @@ export class FitnessAnalyticsSettingTab extends PluginSettingTab {
 					})
 			);
 
-		containerEl.createEl("h3", { text: "Biblioteca De Exercícios" });
+		containerEl.createEl("h3", { text: "Biblioteca de Exercícios" });
 		containerEl.createEl("p", {
-			text: "Edite, Adicione Ou Remova Exercícios Para Melhorar A Classificação Automática.",
+			text: "Edite, adicione ou remova exercícios para melhorar a classificação automática.",
 		});
 
 		const addContainer = containerEl.createDiv({ cls: "fitness-library-add" });
@@ -78,7 +78,7 @@ export class FitnessAnalyticsSettingTab extends PluginSettingTab {
 		let newSecondary = "";
 
 		new Setting(addContainer).setName("Adicionar Exercício").addText((text) =>
-			text.setPlaceholder("Nome Do Exercício").onChange((value) => {
+			text.setPlaceholder("Nome do Exercício").onChange((value) => {
 				newName = value;
 			})
 		);
@@ -96,7 +96,7 @@ export class FitnessAnalyticsSettingTab extends PluginSettingTab {
 			dropdown.setValue(newBroadGroup).onChange((value) => (newBroadGroup = value));
 		});
 		new Setting(addContainer).setName("Músculos Secundários").addText((text) =>
-			text.setPlaceholder("Músculo1, Músculo2").onChange((value) => {
+			text.setPlaceholder("Músculo 1, Músculo 2").onChange((value) => {
 				newSecondary = value;
 			})
 		);
