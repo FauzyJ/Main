@@ -1,0 +1,29 @@
+{
+  "name": "fitness-analytics-dashboard",
+  "version": "1.0.0",
+  "description": "Plugin Obsidian para dashboard de treino e biblioteca de exercícios.",
+  "main": "main.js",
+  "scripts": {
+    "build": "node esbuild.config.mjs production",
+    "dev": "node esbuild.config.mjs",
+    "version": "node -e \"const fs=require('fs');const manifest=require('./manifest.json');const versions=require('./versions.json');versions[manifest.version]=manifest.minAppVersion;fs.writeFileSync('./versions.json', JSON.stringify(versions,null,2)+'\\n');\""
+  },
+  "keywords": [
+    "obsidian",
+    "plugin",
+    "fitness",
+    "dashboard"
+  ],
+  "author": "Codex",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.14.10",
+    "builtin-modules": "^4.0.0",
+    "esbuild": "^0.24.2",
+    "obsidian": "^1.8.7",
+    "typescript": "^5.6.3"
+  },
+  "dependencies": {
+    "chart.js": "^4.4.7"
+  }
+}
