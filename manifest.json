@@ -1,0 +1,10 @@
+{
+  "id": "fitness-analytics-dashboard",
+  "name": "Fitness Analytics Dashboard",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Track workout notes and visualize training statistics in an Obsidian dashboard.",
+  "author": "Codex",
+  "authorUrl": "https://openai.com",
+  "isDesktopOnly": false
+}
